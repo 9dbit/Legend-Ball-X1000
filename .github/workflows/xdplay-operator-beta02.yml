@@ -1,0 +1,42 @@
+name: XDPLAY Legend native operator Beta02
+on:
+  push:
+    branches: [feat/xdplay-operator-beta02-20261201, feat/xdplay-operator-beta02-recovery-20261201]
+  pull_request:
+    paths:
+      - 'agency-*'
+      - 'deployment-identity.mjs'
+      - 'native-volume.mjs'
+      - 'durable-writes.mjs'
+      - 'operator-qa/**'
+      - 'play/**'
+      - 'server.mjs'
+      - 'Dockerfile'
+      - 'package.json'
+      - '.github/workflows/xdplay-operator-beta02.yml'
+permissions:
+  contents: read
+jobs:
+  native-operator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm test
+      - run: node --test operator-qa/*.test.mjs native-qa/test.mjs
+      - run: npm install --no-save --package-lock=false playwright@1.58.2 && npx playwright install --with-deps chromium
+      - name: Actual server and native UI with signed loopback Core protocol fixture
+        run: node operator-qa/browser.mjs
+      - name: Preserve local synthetic display harness qualification
+        run: node native-qa/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legend-operator-beta02-local-source-proof
+          path: |
+            qa-artifacts/legend-operator-beta02/
+            qa-artifacts/xdplay-native-display/
+          if-no-files-found: error

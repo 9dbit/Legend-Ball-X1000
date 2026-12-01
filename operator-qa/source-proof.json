@@ -1,0 +1,33 @@
+{
+  "schema": "legend-operator-beta02-source-v1",
+  "reconstruction": "New candidate rebuilt from retained authoring calls; missing original commit objects are not claimed identical.",
+  "game_id": "legend-ball-x1000",
+  "repository": "9dbit/Legend-Ball-X1000",
+  "base_commit": "c8f1e726881b8cf4f601b9a404f9eb18425893c8",
+  "adapter_reference": {
+    "repository": "9dbit/Skygate",
+    "commit": "f2d243f50a5b9e3dd4a1c291f8191b9d4209ec4b"
+  },
+  "unchanged_math_sha256": {
+    "studio/math/engine.js": "881a19427e510346ef4ef3ec409aa0a65cf7789d97ea18e6c85fbae67b291a4d",
+    "studio/math/studio_math.js": "ca9cf35cfc96eee9bce97e633dcd52f82f26532a1e3c1d8d139b482674ffa8ac",
+    "play/engine.js": "881a19427e510346ef4ef3ec409aa0a65cf7789d97ea18e6c85fbae67b291a4d",
+    "play/config.js": "d99f47030ed0d0ff07c3de45caf0fffa0194ebfb5b3e50777ebe4c45d1647661",
+    "play/settings-model.js": "8c6b6f75eb5cd8f7b0ebc55f5e01400fa2796434277f4b44ba49054827c5f6d7"
+  },
+  "proof_scope": "Local native HTTP plus signed Core protocol fixture; real engine and durable native/fixture journals",
+  "local_protocol_fixture_is_hosted_proof": false,
+  "external_operator_conformance_proven": false,
+  "real_money_enabled": false,
+  "production_enabled": false,
+  "rng_qualified": false,
+  "operator_sdk": {
+    "repository": "9dbit/XDPLAY",
+    "source": "provider-dashboard/sdk",
+    "source_commit": "6f07c1fa3a3aa18f34eeee7d8f51ad1c9c42bb28",
+    "sha256": {
+      "game-display.mjs": "249c180179d3bad222b1a8c1d25fcef21c7594c8dc840cf7cc57a1726228faaf",
+      "currency-display.mjs": "9fad7d9c3d696acdbf52985ddcb71633f75ab53c6e445f6e68854463c6b8ec94"
+    }
+  }
+}

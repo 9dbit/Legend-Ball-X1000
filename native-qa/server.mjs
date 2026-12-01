@@ -22,7 +22,7 @@ export async function startDisplayHarness({env=process.env,session=syntheticSess
     Object.entries(env).some(([k,v])=>k.startsWith('RAILWAY_')&&v)||env.DATABASE_URL)
    throw Error('NATIVE_DISPLAY_HARNESS_LOCAL_TEST_ONLY');
  const nativeHtml=await readFile(resolve(ROOT,DOCUMENT),'utf8');
- const scripts=[...nativeHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi)].map(m=>m[1]);
+ const scripts=[...nativeHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi)].map(m=>m[1]).filter(src=>!/^agency-(?:client|navigation)\.js(?:\?|$)/.test(src));
  const html=nativeHtml.replace(/<script\b[^>]*\bsrc=["'][^"']+["'][^>]*>\s*<\/script>/gi,'')
   .replace('</head>','<script type="module" src="/__xdplay_test/bootstrap.mjs"></script></head>');
  const modules={

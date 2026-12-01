@@ -1,6 +1,7 @@
 /* Skygate portrait renderer v0.9. Outcomes are independent of animation timing. */
 function startSkygate() {
   'use strict';
+  const agency=window.LegendAgency || null;
   const release=window.SkygateActiveRelease;
   const published=release?.project;
   const cfg = published?.math || window.SlotGameConfig;
@@ -24,7 +25,7 @@ function startSkygate() {
   if(published)Object.assign(label,{amber:'Amber',pearl:'Pearl'});
   const reels=new window.SkygateReels(E('reels'),{asset,art,label,legacyOrb:!published,motion:published?.spinMotion});
   const initialSeed = published?.seed || 20261027;
-  const startingCredit=published?.credit || 100000;
+  const startingCredit=agency?Number(agency.state.balance):(published?.credit || 100000);
   const thresholds=published?.winPresentation || {bigX:10,megaX:25,superX:100};
   const state = {seed:initialSeed, credits:startingCredit, bet:published?.bet || 2, rounds:0, spent:0, paid:0, hits:0, bonuses:0,
     busy:false, auto:false, turbo:false, sound:false, roundWin:0, cascade:0, orbTotal:0, bonusRemaining:0,
@@ -32,11 +33,11 @@ function startSkygate() {
   Object.assign(state,Settings.fromBase(state.bet));
   const totalBet=()=>Settings.total(state.level,state.coin,state.ante);
   let heldTurbo=false,holdTimer=null,suppressClick=false;
-  const locked=()=>state.busy||state.auto||heldTurbo;
+  const locked=()=>state.busy||state.auto||heldTurbo||!!window.LegendAgencyBlocked;
   const speed=()=>heldTurbo?'turbo':state.speed;
   const displayMoney=n=>!window.XDPlayCurrencyDisplay&&preferences.coinsView?Settings.money(n/state.coin).toLocaleString('en-US')+' COINS':credit(n);
   const makeEngine=seed=>published?window.SkygateStudioMath.createStudioEngine(cfg,published.jackpot,seed):MathEngine.createEngine(cfg,seed);
-  let engine = makeEngine(state.seed);
+  let engine = agency?null:makeEngine(state.seed);
   const audioSettings={muted:true,master:preferences.volume};
   const audioTracks=Object.fromEntries(['bgm_celestial_loop','spin_start','reel_stop','tumble','symbol_win','multiplier','bonus_intro','free_spin_start','big_win','mega_win','ui_click'].map(id=>[id,{id,loop:id==='bgm_celestial_loop',volume:id==='bgm_celestial_loop'?35:70,fade:id==='bgm_celestial_loop'?600:0}]));
   if(published)for(const track of published.tracks)audioTracks[track.id]=track;
@@ -78,7 +79,9 @@ function startSkygate() {
     });
   }
   function refresh() {
-    E('credits').textContent=displayMoney(state.credits);
+    if(agency&&Date.now()>=window.XDPlayDisplay.snapshot.expires_at)window.LegendAgencyBlocked=true;
+    if(window.LegendAgencyBlocked){for(const id of ['spin','auto','confirmBuy','reset','seedApply'])E(id).disabled=true;return;}
+    E('credits').textContent=agency?window.XDPlayDisplay.format(agency.state.balance_minor):displayMoney(state.credits);
     E('betLabel').textContent=credit(totalBet());
     E('betText').textContent=displayMoney(totalBet());
     E('rounds').textContent=state.rounds;
@@ -92,10 +95,10 @@ function startSkygate() {
     E('turbo').setAttribute('aria-label','Kecepatan spin: '+speed());
     E('auto').classList.toggle('selected',state.auto);
     E('spin').classList.toggle('busy',state.busy || state.auto);
-    E('spin').disabled=state.busy || state.auto;
-    for(const id of ['minus','plus','reset','seedApply','seedInput','replay'])E(id).disabled=state.busy || state.auto || (id==='replay'&&!state.last);
+    E('spin').disabled=state.busy || state.auto || !!window.LegendAgencyBlocked;
+    for(const id of ['minus','plus','reset','seedApply','seedInput','replay'])E(id).disabled=state.busy || state.auto || !!window.LegendAgencyBlocked || (!!agency&&['reset','seedApply','seedInput'].includes(id)) || (id==='replay'&&!state.last);
     E('export').disabled=!state.last || state.busy || state.auto;
-    E('seedCurrent').textContent=state.seed.toString();
+    E('seedCurrent').textContent=agency?'SERVER':state.seed.toString();
     E('rtpObserved').textContent=state.rounds?`${(state.paid/state.spent*100).toFixed(2)}%`:'–';
     E('hitObserved').textContent=state.rounds?`${(state.hits/state.rounds*100).toFixed(1)}%`:'–';
     E('bonusObserved').textContent=String(state.bonuses);
@@ -169,23 +172,26 @@ function startSkygate() {
     refresh();
   }
   async function runRound(replay=false,buyBonus=false) {
-    if (state.busy) return;
-    const cost=buyBonus?Settings.money(state.bet*100):totalBet();
+    if (state.busy || window.LegendAgencyBlocked) return;
+    let cost=buyBonus?Settings.money(state.bet*100):totalBet();
     if(buyBonus && state.ante){status('Matikan Bonus Booster untuk membeli Free Spins.');return;}
-    if (!replay && state.credits<cost) {status('Kredit tidak cukup. Reset kredit melalui menu.');return;}
+    if (!replay && state.credits<cost) {status(agency?'Saldo operator tidak cukup.':'Kredit tidak cukup. Reset kredit melalui menu.');return;}
     if (replay && !state.last) {status('Belum ada ronde untuk replay.');return;}
     state.busy=true;suspended=document.hidden;
-    const bet=replay?state.last.bet:state.bet;
-    let round;
+    let bet=replay?state.last.bet:state.bet;
+    let round,receipt=null;
     if (replay) round=state.last.round;
     else {
       // Outcome is generated once, BEFORE graphics/speed decisions.
-      try{round=engine.playRound({trace:true,ante:state.ante,buyBonus});}catch(error){state.busy=false;status('Ronde dibatalkan; kredit tidak dipotong. '+error.message);refresh();return;}
+      try{
+        if(agency){receipt=await agency.spin(state.bet,state.ante,buyBonus);round=receipt.round;bet=Number(receipt.bet);cost=Number(receipt.cost);buyBonus=receipt.buy_bonus;}
+        else round=engine.playRound({trace:true,ante:state.ante,buyBonus});
+      }catch(error){state.busy=false;state.auto=false;status(agency?'Status ronde belum tersedia. Muat ulang untuk memulihkan request yang sama. '+error.message:'Ronde dibatalkan; kredit tidak dipotong. '+error.message);if(!window.LegendAgencyBlocked)refresh();return;}
       state.last={round,bet,cost,buyBonus,ante:state.ante};
       state.rounds++;
       state.spent+=cost;
       // Debit once now; settle once in finally, after the whole presentation.
-      state.credits=Settings.money(state.credits-cost);
+      state.credits=agency?Number(receipt.state.balance):Settings.money(state.credits-cost);
       if(round.bonus.triggered)state.bonuses++;
     }
     refresh();
@@ -193,17 +199,17 @@ function startSkygate() {
       await animateRound(round,bet);
       if(round.jackpot?.hit){sound('jackpot');window.LegendCinematics?.bigWin();celebrate(round.jackpot.tier.toUpperCase()+' JACKPOT',credit(round.jackpot.awardX*bet),'jackpot');}
       else if(round.winX>=thresholds.bigX){const big=round.winX>=thresholds.superX?'SUPER WIN':round.winX>=thresholds.megaX?'MEGA WIN':'BIG WIN';sound(round.winX>=thresholds.megaX?'mega':'big');window.LegendCinematics?.bigWin();celebrate(big,credit(round.winX*bet),'win');}
-      status(`${replay?'REPLAY (tanpa debit)':'ROUND '+state.rounds} · ${credit(round.winX*bet)} kredit virtual · ${round.totalTumbles} tumbles · seed ${state.seed}`,replay?'Replay selesai · saldo tetap':round.winX>0?`+${credit(round.winX*bet)} kredit virtual`:'Ronde selesai · coba spin lagi');
+      status(`${replay?'REPLAY (tanpa debit)':'ROUND '+state.rounds} · ${credit(round.winX*bet)} kredit virtual · ${round.totalTumbles} tumbles · ${agency?'server':'seed '+state.seed}`,replay?'Replay selesai · saldo tetap':round.winX>0?`+${credit(round.winX*bet)} kredit virtual`:'Ronde selesai · coba spin lagi');
     } catch(e) {console.error(e);status(`Error saat render: ${String(e.message||e)}`,'Animasi terhenti · hasil tersimpan di menu');}
     finally {
-      if(!replay){const award=Settings.money(round.winX*bet);state.credits=Settings.money(state.credits+award);state.paid=Settings.money(state.paid+award);if(award>0)state.hits++;
+      if(!replay){const award=agency?Number(receipt.payout):Settings.money(round.winX*bet);state.credits=agency?Number(receipt.state.balance):Settings.money(state.credits+award);state.paid=Settings.money(state.paid+award);if(award>0)state.hits++;
         state.history.unshift({round:state.rounds,baseBet:bet,cost,award,bonus:round.bonus.triggered,buy:buyBonus,ante:state.ante,time:new Date().toLocaleTimeString('id-ID')});state.history.length=Math.min(100,state.history.length);}
       reels.cancel();window.LegendCinematics?.spinStop();state.busy=false;refresh();
       if(window.SkygatePreview)window.parent.postMessage({type:'skygate-preview-round'},location.origin);
     }
   }
   function resetGame(seed=state.seed) {
-    if (state.busy) return;
+    if (state.busy || agency || window.LegendAgencyBlocked) return;
     state.auto=false;
     state.seed=MathEngine.uint32(seed);
     engine=makeEngine(state.seed);
@@ -224,7 +230,7 @@ function startSkygate() {
   }
   function exportLast() {
     if(!state.last) return;
-    const obj={...state.last.round,virtualBet:state.last.bet,exportedFor:'local synthetic research only'};
+    const obj={...state.last.round,virtualBet:state.last.bet,exportedFor:agency?'operator sandbox server outcome':'local synthetic research only'};
     const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=`legend-ball_seed-${state.seed}_round-${obj.paidIndex}.json`;
@@ -369,7 +375,7 @@ function startSkygate() {
   E('releaseInfo').textContent=release?`Versi ${release.id.slice(0,8)} · ${new Date(release.createdAt).toLocaleDateString('id-ID')}`:'LEGEND BALL X1000 · Original cosmic rune artwork';
   E('previewBadge').hidden=!window.SkygatePreview;
   E('seedInput').value=String(state.seed);
-  resetGame(initialSeed);
+  if(agency){render(idleBoard());refresh();status('Operator sandbox · saldo dan hasil dari server');E('menuStatus').textContent='Saldo dikelola operator. Hasil putaran disimpan di server.';}else resetGame(initialSeed);
   if(!window.SkygateBoot && preferences.intro && !window.SkygatePreview){let seen=false;try{seen=window.sessionStorage?.getItem('legend-ball-intro-seen');window.sessionStorage?.setItem('legend-ball-intro-seen','1');}catch{}if(!seen)void showHome();}
   if(window.SkygateBoot){
     const scene=document.querySelector('.published-scene') || document.querySelector('.game');
@@ -386,5 +392,7 @@ function startSkygate() {
   }
   window.SlotGameTest={getState:()=>({...state,last:state.last?{...state.last}:null}),getGrid:()=>displayGrid,engineProfile:cfg.profile_id};
 }
-if(window.SkygateReleaseReady){window.SkygateReleaseReady.then(startSkygate).catch(error=>{document.getElementById('status').textContent=error.message;document.getElementById('playHint').textContent=error.message;document.getElementById('spin').disabled=true;window.SkygateBoot?.fail(error);});}
+const missingOperatorClient=typeof location!=='undefined'&&new URLSearchParams(location.hash?.slice(1)||'').has('softtech_launch')&&!window.LegendAgencyReady;
+if(missingOperatorClient){window.LegendAgencyBlocked=true;document.getElementById('spin').disabled=true;window.SkygateBoot?.fail(Error('OPERATOR_CLIENT_REQUIRED'));}
+else if(window.SkygateReleaseReady||window.LegendAgencyReady)Promise.all([window.SkygateReleaseReady,window.LegendAgencyReady]).then(startSkygate).catch(error=>{window.LegendAgencyBlocked=true;document.getElementById('status').textContent=error.message;document.getElementById('playHint').textContent=error.message;document.getElementById('spin').disabled=true;window.SkygateBoot?.fail(error);});
 else startSkygate();

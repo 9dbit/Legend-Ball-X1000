@@ -4,6 +4,7 @@ import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat, readFile } from 'node:fs/promises';
 import { createReleaseStore, ReleaseError } from './release-store.mjs';
+import { createNative } from './agency-runtime.mjs';
 import { dirname, extname, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -11,7 +12,7 @@ const {version}=JSON.parse(await readFile(resolve(root,'package.json'),'utf8'));
 // Public UI build identity is separate from game engine/package version.
 const LEGEND_UI_BUILD='unified-v12';
 const port=Number(process.env.PORT || 3000);
-const types={'.mp4':'video/mp4','.webmanifest':'application/manifest+json; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ogg':'audio/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.md':'text/markdown; charset=utf-8'};
+const types={'.mjs':'text/javascript; charset=utf-8','.mp4':'video/mp4','.webmanifest':'application/manifest+json; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ogg':'audio/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.md':'text/markdown; charset=utf-8'};
 const base={'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'SAMEORIGIN',
   'Content-Security-Policy':"frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
   'Permissions-Policy':'payment=(), geolocation=(), camera=(), microphone=()'};
@@ -35,8 +36,9 @@ const authUser=process.env.SKYGATE_STUDIO_USER || 'studio';
 const authPassword=process.env.SKYGATE_STUDIO_PASSWORD || '';
 // Explicit, reversible opt-in for the owner's password-free Studio testing.
 // Keep NODE_ENV, stored credentials, durable storage and request validation intact.
-const publicStudioTesting=!publicDemo&&process.env.SKYGATE_STUDIO_PUBLIC_TESTING==='true';
+const publicStudioTesting=!process.env.AGENCY_WALLET_MODE&&!publicDemo&&process.env.SKYGATE_STUDIO_PUBLIC_TESTING==='true';
 const releases=createReleaseStore(process.env.SKYGATE_RELEASE_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || (process.env.NODE_ENV==='production'?null:resolve(root,'.local-data')));
+const native=createNative({releases});
 const csrf=randomBytes(32).toString('hex');
 const json=(res,status,value)=>{res.writeHead(status,{...base,'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 async function readBody(req){
@@ -54,7 +56,7 @@ function isAuthed(req){
   const colon=raw.indexOf(':');if(colon<0)return false;
   return constantEqual(raw.slice(0,colon),authUser)&&constantEqual(raw.slice(colon+1),authPassword);
 }
-createServer(async(req,res)=>{
+const server=createServer(async(req,res)=>{
  try{
   let raw=new URL(req.url||'/', 'http://localhost').pathname;
   try{raw=decodeURIComponent(raw);}catch{res.writeHead(400,base);res.end('Invalid path');return;}
@@ -65,9 +67,11 @@ createServer(async(req,res)=>{
   // iOS also probes the conventional root path. Remap only this icon to
   // the public Game asset without exposing any other repository-root files.
   if(raw==='/apple-touch-icon.png')raw='/play/apple-touch-icon.png';
+  if(!isAllowedDemoHost(req)&&raw!=='/health'){res.writeHead(421,base);res.end('Unrecognized host');return;}
+  if(await native.handle(req,res,raw))return;
   const api=raw.startsWith('/studio/api/');
   if(!['GET','HEAD'].includes(req.method||'')&&!(api&&req.method==='POST')){res.writeHead(405,{...base,Allow:'GET, HEAD'});res.end();return;}
-  if(raw==='/health') {res.writeHead(200,{...base,'Content-Type':'application/json','Cache-Control':'no-store'});res.end(req.method==='HEAD'?'':JSON.stringify({ok:true,service:'skygate-studio',version}));return;}
+  if(raw==='/health') {res.writeHead(200,{...base,'Content-Type':'application/json','Cache-Control':'no-store'});res.end(req.method==='HEAD'?'':JSON.stringify({ok:true,service:'legend-ball-x1000',version,...native.health()}));return;}
   if(raw==='/play/ui-version.json'){
     const payload=JSON.stringify({ui:LEGEND_UI_BUILD,layout:'unified-v12',commit:(process.env.RAILWAY_GIT_COMMIT_SHA||'').slice(0,12)});
     res.writeHead(200,{...base,'Content-Type':'application/json; charset=utf-8','Content-Length':Buffer.byteLength(payload),'Cache-Control':'no-store, no-cache, must-revalidate','Pragma':'no-cache','Expires':'0','X-Legend-UI-Version':LEGEND_UI_BUILD});
@@ -77,8 +81,8 @@ createServer(async(req,res)=>{
   // Only the two app directories are web roots; repository files are not routes.
   if(raw!=='/'&&raw!=='/studio'&&!raw.startsWith('/studio/')&&raw!=='/play'&&!raw.startsWith('/play/')){res.writeHead(404,base);res.end('Not Found');return;}
   if(raw.split('/').some(part=>part.startsWith('.'))){res.writeHead(404,base);res.end('Not Found');return;}
-  const privateRoute=needsAuth(raw)&&!(publicDemo&&raw==='/');
-  if(privateRoute&&!publicStudioTesting&&process.env.NODE_ENV==='production'&&(publicDemo||api||(raw.startsWith('/studio/preview')||raw.startsWith('/studio/editor-preview'))||authPassword||process.env.SKYGATE_STUDIO_REQUIRE_AUTH==='true')){
+  const privateRoute=needsAuth(raw)&&!((publicDemo||native.enabled)&&raw==='/');
+  if(privateRoute&&!publicStudioTesting&&process.env.NODE_ENV==='production'&&(native.enabled||publicDemo||api||(raw.startsWith('/studio/preview')||raw.startsWith('/studio/editor-preview'))||authPassword||process.env.SKYGATE_STUDIO_REQUIRE_AUTH==='true')){
     const privateHeaders={...base,'X-Robots-Tag':'noindex, nofollow, noarchive','Cache-Control':'no-store'};
     if(!authPassword){res.writeHead(503,privateHeaders);res.end('Studio access is not configured');return;}
     if(!isAuthed(req)){res.writeHead(401,{...privateHeaders,'WWW-Authenticate':'Basic realm="SKYGATE Studio", charset="UTF-8"'});res.end('Private studio: authentication required');return;}
@@ -109,7 +113,7 @@ createServer(async(req,res)=>{
     const html=(await readFile(resolve(root,'play/index.html'),'utf8')).replace('<head>','<head><base href="/play/">');
     res.writeHead(200,{...base,'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow, noarchive'});res.end(req.method==='HEAD'?'':html);return;
   }
-  if(raw==='/'){res.writeHead(308,{...base,Location:publicDemo?'/play/':'/studio/','Cache-Control':'no-store'});res.end();return;}
+  if(raw==='/'){res.writeHead(308,{...base,Location:publicDemo||native.enabled?'/play/':'/studio/','Cache-Control':'no-store'});res.end();return;}
   if(raw==='/studio'||raw==='/play'){
     const query=new URL(req.url||'/', 'http://localhost').search;
     res.writeHead(308,{...base,Location:raw+'/'+query,'Cache-Control':'no-store'});res.end();return;
@@ -132,10 +136,11 @@ createServer(async(req,res)=>{
     end=Math.min(end,info.size-1);res.writeHead(206,{...base,'Content-Type':type,'Content-Length':end-start+1,'Content-Range':`bytes ${start}-${end}/${info.size}`,'Accept-Ranges':'bytes','Cache-Control':policy});
     if(req.method==='HEAD'){res.end();return;}createReadStream(target,{start,end}).on('error',()=>res.destroy()).pipe(res);return;
   }
-  const responseBase=publicDemo&&type.startsWith('text/html')&&raw.startsWith('/play/')?playDocumentHeaders():base;
+  const responseBase=(publicDemo||native.enabled)&&type.startsWith('text/html')&&raw.startsWith('/play/')?playDocumentHeaders():base;
   res.writeHead(200,{...responseBase,...(type==='video/mp4'?{'Accept-Ranges':'bytes'}:{}),...(privateRoute?{'X-Robots-Tag':'noindex, nofollow, noarchive'}:{}),
     'Content-Type':type,'Content-Length':info.size,'Cache-Control':policy,
     ...(freshPublicUI?{'Pragma':'no-cache','Expires':'0','X-Legend-UI-Version':LEGEND_UI_BUILD}:{})});
   if(req.method==='HEAD'){res.end();return;}createReadStream(target).on('error',()=>res.destroy()).pipe(res);
  }catch(e){if(!(e instanceof ReleaseError))console.error(e.message);if(!res.headersSent)json(res,e.status||500,{error:e instanceof ReleaseError?e.message:'Server error'});else res.destroy();}
-}).listen(port,'0.0.0.0',function(){console.log(`SKYGATE Studio listening on ${this.address().port}`);startBridge({game:'skygate-5000',port:this.address().port,version});});
+}).listen(port,'0.0.0.0',function(){console.log(`Legend Ball listening on ${this.address().port}`);startBridge({game:'legend-ball-x1000',port:this.address().port,version});});
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{server.closeAllConnections();server.close(()=>{native.close();process.exit(0);});});
