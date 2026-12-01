@@ -34,7 +34,7 @@ function startSkygate() {
   let heldTurbo=false,holdTimer=null,suppressClick=false;
   const locked=()=>state.busy||state.auto||heldTurbo;
   const speed=()=>heldTurbo?'turbo':state.speed;
-  const displayMoney=n=>preferences.coinsView?Settings.money(n/state.coin).toLocaleString('en-US')+' COINS':credit(n);
+  const displayMoney=n=>!window.XDPlayCurrencyDisplay&&preferences.coinsView?Settings.money(n/state.coin).toLocaleString('en-US')+' COINS':credit(n);
   const makeEngine=seed=>published?window.SkygateStudioMath.createStudioEngine(cfg,published.jackpot,seed):MathEngine.createEngine(cfg,seed);
   let engine = makeEngine(state.seed);
   const audioSettings={muted:true,master:preferences.volume};
@@ -42,7 +42,8 @@ function startSkygate() {
   if(published)for(const track of published.tracks)audioTracks[track.id]=track;
   const mixer=new window.SkyAudioMixer({resolve:id=>release?.overrides?.['audio:'+id]?(window.SkygatePreview?'/studio/api/media/':'/play/media/')+release.overrides['audio:'+id].file:asset('audio/'+id+'.mp3'),track:id=>audioTracks[id],settings:()=>audioSettings,onError:()=>status('Suara belum tersedia. Buka MENU lalu aktifkan SOUND untuk mencoba lagi.')});
   let displayGrid=[];
-  const credit = n => Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const credit = n => window.XDPlayCurrencyDisplay ? window.XDPlayCurrencyDisplay.formatNative(n) : Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const displayHTML = value => String(value).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
   const isReduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let suspended=false;
   const waiting=new Map();
@@ -238,8 +239,8 @@ function startSkygate() {
   let paytableKey='';
   function refreshPaytable(){
     const key=state.bet+':'+state.coin+':'+preferences.coinsView;if(key===paytableKey)return;paytableKey=key;
-    E('paytable').innerHTML=Object.entries(cfg.paytable).map(([kind,values])=>`<tr><td><img src="${window.LegendBallArt?.sprite(kind,0,asset) || asset('symbols/'+art[kind]+'.png')}" alt="">${label[kind]}</td>${values.map(n=>`<td>${displayMoney(n*state.bet)}</td>`).join('')}</tr>`).join('');
-    if(cfg.scatter_paytable)E('paytable').innerHTML+=`<tr><td>SCATTER</td><td colspan="3">${[4,5,6].map(n=>n+(n===6?'+':'')+' = '+displayMoney(cfg.scatter_paytable[n]*state.bet)).join(' · ')}</td></tr>`;
+    E('paytable').innerHTML=Object.entries(cfg.paytable).map(([kind,values])=>`<tr><td><img src="${window.LegendBallArt?.sprite(kind,0,asset) || asset('symbols/'+art[kind]+'.png')}" alt="">${label[kind]}</td>${values.map(n=>`<td>${displayHTML(displayMoney(n*state.bet))}</td>`).join('')}</tr>`).join('');
+    if(cfg.scatter_paytable)E('paytable').innerHTML+=`<tr><td>SCATTER</td><td colspan="3">${[4,5,6].map(n=>n+(n===6?'+':'')+' = '+displayHTML(displayMoney(cfg.scatter_paytable[n]*state.bet))).join(' · ')}</td></tr>`;
   }
   let finishFeature=null;
   function refreshSettings(){
@@ -303,7 +304,7 @@ function startSkygate() {
     E('lockSetting').addEventListener('change',()=>{preferences.spinLocked=E('lockSetting').checked;savePreferences();refresh();});
     E('promoSetting').addEventListener('change',()=>{preferences.promotions=E('promoSetting').checked;savePreferences();refresh();});
     E('home').addEventListener('click',()=>void showHome());E('promoBadge').addEventListener('click',()=>{if(!locked())void showHome();});
-    E('history').addEventListener('click',()=>{E('menuDialog').close();E('historyRows').innerHTML=state.history.length?state.history.map(h=>`<article class="history-entry"><b>ROUND ${h.round} · ${h.buy?'BUY SPIN':h.ante?'BONUS BOOSTER':'BASE SPIN'}</b><small>${h.time}${h.bonus?' · FREE SPINS':''}</small><span>BET ${credit(h.cost)} · WIN ${credit(h.award)}</span></article>`).join(''):'Belum ada putaran.';E('historyDialog').showModal();});
+    E('history').addEventListener('click',()=>{E('menuDialog').close();E('historyRows').innerHTML=state.history.length?state.history.map(h=>`<article class="history-entry"><b>ROUND ${h.round} · ${h.buy?'BUY SPIN':h.ante?'BONUS BOOSTER':'BASE SPIN'}</b><small>${h.time}${h.bonus?' · FREE SPINS':''}</small><span>BET ${displayHTML(credit(h.cost))} · WIN ${displayHTML(credit(h.award))}</span></article>`).join(''):'Belum ada putaran.';E('historyDialog').showModal();});
     for(const id of ['credits','betText']){const node=E(id);node.setAttribute('role','button');node.setAttribute('tabindex','0');node.setAttribute('aria-label','Ganti tampilan kredit atau koin');const toggle=()=>{preferences.coinsView=!preferences.coinsView;savePreferences();refresh();};node.addEventListener('click',toggle);node.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});}
     let drag=null;
     E('spin').addEventListener('pointerdown',e=>{

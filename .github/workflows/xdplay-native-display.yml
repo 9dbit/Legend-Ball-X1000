@@ -1,0 +1,36 @@
+name: XDPLAY native currency display sandbox
+on:
+  push:
+    branches: [feat/xdplay-v2-sdk-beta01-20261201]
+  pull_request:
+    paths:
+      - native-qa/**
+      - play/game.js
+      - app.js
+      - spin-gacha.js
+      - gachamon-v4.js
+      - gachamon-v6.js
+      - gachamon-v7.js
+      - .github/workflows/xdplay-native-display.yml
+permissions:
+  contents: read
+jobs:
+  native-display:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run prepare:play
+      - run: node --test native-qa/test.mjs
+      - run: npm install --no-save --package-lock=false playwright@1.58.2 && npx playwright install --with-deps chromium
+      - name: Actual native desktop and mobile UI with synthetic session display
+        run: node native-qa/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdplay-native-display-legend-ball-x1000
+          path: qa-artifacts/xdplay-native-display/
+          if-no-files-found: error
