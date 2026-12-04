@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - feat/approved-master-ui-v5-20261113
+      - security/legendballx-demo-production-20261124
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ permissions:
 jobs:
   verify:
     name: Boot, reel, math, Chromium and WebKit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +32,22 @@ jobs:
       - name: Full existing game and studio regression suite
         run: npm test
       - name: Check approved master V5 against source lock
+        if: github.base_ref == 'feat/approved-master-ui-v5-20261113' || github.ref == 'refs/heads/feat/approved-master-ui-v5-20261113'
         run: node --test scripts/tests/approved-master-v5.test.mjs
+      - name: Verify locked provider splash brand
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const html = readFileSync('play/index.html', 'utf8');
+          const image = readFileSync('play/assets/xdplay-logo-locked.webp');
+          assert.equal(createHash('sha256').update(image).digest('hex'), '7b63ebe9fc985032b7fb6d862c01d052add3b1a1b5c648cec076d1e8d2617e08');
+          assert.match(html, /class="splash-logo-text"[^>]*xdplay-logo-locked\.webp/);
+          assert.doesNotMatch(html, /aria-label="Soft Tech"|>SOFT TECH</);
+          assert.match(html, /id="bootPlay"/);
+          console.log('Owner-locked XDPLAY splash verified; PLAY retained.');
+          JS
       - name: Install browser QA runtime
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
@@ -49,7 +65,9 @@ jobs:
           done
           curl -fsS --max-time 3 http://127.0.0.1:3107/health
           node scripts/tests/legend-ios-webkit-smoke.mjs
-          node scripts/tests/approved-master-v5-browser.mjs
+          if [[ '${{ github.base_ref || github.ref_name }}' == 'feat/approved-master-ui-v5-20261113' ]]; then
+            node scripts/tests/approved-master-v5-browser.mjs
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
