@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - feat/approved-master-ui-v5-20261113
+      - security/legendballx-demo-production-20261124
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ permissions:
 jobs:
   verify:
     name: Boot, reel, math, Chromium and WebKit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
