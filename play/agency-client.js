@@ -1,7 +1,7 @@
 'use strict';
 window.LegendAgencyReady=(async()=>{
- const params=new URLSearchParams(location.hash.slice(1)),token=params.get('softtech_launch');
- if(token){params.delete('softtech_launch');history.replaceState(null,'',location.pathname+location.search+(params.size?'#'+params:''));}
+ const params=new URLSearchParams(location.hash.slice(1)),token=params.get('xdplay_launch')||params.get('softtech_launch');
+ if(token){params.delete('xdplay_launch');params.delete('softtech_launch');history.replaceState(null,'',location.pathname+location.search+(params.size?'#'+params:''));}
  const mode=await fetch('/api/agency/mode',{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error('Game mode unavailable');return r.json();});
  if(!mode.agency){if(token)throw Error('OPERATOR_PROVIDER_DISABLED');return null;}
  if(!mode.play_enabled||mode.environment!=='sandbox')throw Error('OPERATOR_SANDBOX_REQUIRED');

@@ -19,7 +19,7 @@ try{
  for(const [view,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
   const context=await browser.newContext({viewport,reducedMotion:'reduce'}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
-   await page.goto(origin+'/play/#softtech_launch='+TOKEN);await page.waitForFunction(()=>!!window.LegendAgency&&!!window.SlotGameTest);
+   await page.goto(origin+'/play/#xdplay_launch='+TOKEN);await page.waitForFunction(()=>!!window.LegendAgency&&!!window.SlotGameTest);
    assert.equal(new URL(page.url()).hash,'');assert.equal(await page.evaluate(()=>Object.values(sessionStorage).some(v=>v.includes('legend_protocol_fixture_launch_token'))),false);
    assert.equal(await page.locator('#betText').textContent(),'TD 3.00');assert.equal(await page.locator('#reset').isDisabled(),true);assert.equal(await page.locator('#seedInput').isDisabled(),true);
    await page.evaluate(()=>{window.SlotGameMath.createEngine=()=>{throw Error('CLIENT_OUTCOME_MUST_NOT_RUN');};});await page.locator('#bootPlay').click();

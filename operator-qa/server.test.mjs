@@ -24,12 +24,12 @@ test('actual server health/source, private Studio, SDK MIME and cookie-bound nat
 test('explicit launch with disabled or missing provider mode never downgrades to demo',async()=>{
  const source=await readFile(new URL('../play/agency-client.js',import.meta.url),'utf8');
  for(const mode of [{ok:true,json:async()=>({agency:false})},{ok:false,json:async()=>({})}]){
-  const saved=[],errors=[],context={window:{LegendNavigation:{error:e=>errors.push(e.message)}},location:{hash:'#softtech_launch='+TOKEN,pathname:'/play/',search:''},history:{replaceState:(_a,_b,url)=>saved.push(url)},fetch:async()=>mode,URLSearchParams,AbortSignal,sessionStorage:{setItem(){throw Error('TOKEN_STORAGE_FORBIDDEN');}},document:{querySelectorAll:()=>[]}};
+  const saved=[],errors=[],context={window:{LegendNavigation:{error:e=>errors.push(e.message)}},location:{hash:'#xdplay_launch='+TOKEN,pathname:'/play/',search:''},history:{replaceState:(_a,_b,url)=>saved.push(url)},fetch:async()=>mode,URLSearchParams,AbortSignal,sessionStorage:{setItem(){throw Error('TOKEN_STORAGE_FORBIDDEN');}},document:{querySelectorAll:()=>[]}};
   vm.runInNewContext(source,context);await assert.rejects(context.window.LegendAgencyReady);assert.equal(context.window.LegendAgencyBlocked,true);assert.equal(context.window.LegendAgency,undefined);assert.deepEqual(saved,['/play/']);assert.equal(errors.length,1);
  }
 });
 test('explicit launch fails before game initialization when provider client script is missing',async()=>{
  const source=await readFile(new URL('../play/game.js',import.meta.url),'utf8'),button={disabled:false},errors=[];
- const context={window:{SkygateBoot:{fail:e=>errors.push(e.message)}},location:{hash:'#softtech_launch='+TOKEN},URLSearchParams,document:{getElementById:()=>button}};
+ const context={window:{SkygateBoot:{fail:e=>errors.push(e.message)}},location:{hash:'#xdplay_launch='+TOKEN},URLSearchParams,document:{getElementById:()=>button}};
  vm.runInNewContext(source,context);assert.equal(context.window.LegendAgencyBlocked,true);assert.equal(context.window.SlotGameTest,undefined);assert.equal(button.disabled,true);assert.deepEqual(errors,['OPERATOR_CLIENT_REQUIRED']);
 });

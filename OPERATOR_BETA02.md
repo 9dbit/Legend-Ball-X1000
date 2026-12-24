@@ -47,7 +47,7 @@ Studio remains private in hosted provider mode. The existing Studio authenticati
 The supported operator launch is a top-level navigation to:
 
 ```text
-/play/#softtech_launch=<one-time-token>
+/play/#xdplay_launch=<one-time-token>
 ```
 
 The browser removes the token from the address before making a request. It keeps the token only in memory, then sends it to `POST /api/agency/launch`. It never puts the token into browser storage. This milestone does not claim embedded/iframe operator integration.

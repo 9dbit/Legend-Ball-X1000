@@ -392,7 +392,7 @@ function startSkygate() {
   }
   window.SlotGameTest={getState:()=>({...state,last:state.last?{...state.last}:null}),getGrid:()=>displayGrid,engineProfile:cfg.profile_id};
 }
-const missingOperatorClient=typeof location!=='undefined'&&new URLSearchParams(location.hash?.slice(1)||'').has('softtech_launch')&&!window.LegendAgencyReady;
+const missingOperatorClient=typeof location!=='undefined'&&(new URLSearchParams(location.hash?.slice(1)||'').has('xdplay_launch')||new URLSearchParams(location.hash?.slice(1)||'').has('softtech_launch'))&&!window.LegendAgencyReady;
 if(missingOperatorClient){window.LegendAgencyBlocked=true;document.getElementById('spin').disabled=true;window.SkygateBoot?.fail(Error('OPERATOR_CLIENT_REQUIRED'));}
 else if(window.SkygateReleaseReady||window.LegendAgencyReady)Promise.all([window.SkygateReleaseReady,window.LegendAgencyReady]).then(startSkygate).catch(error=>{window.LegendAgencyBlocked=true;document.getElementById('status').textContent=error.message;document.getElementById('playHint').textContent=error.message;document.getElementById('spin').disabled=true;window.SkygateBoot?.fail(error);});
 else startSkygate();
