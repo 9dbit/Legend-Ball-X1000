@@ -13,7 +13,6 @@ function createAgencyWallet({origin,keyId,secret,fetchImpl,allowLocal=false,envi
  const pool=fetchImpl?null:transport.transportForOrigin(url.origin,{allowLocal});
  async function request(action,payload){
   const started=performance.now();
-  if(environment==='production')throw new AgencyWalletError(423,'PRODUCTION_RELEASE_GATES_PENDING');
   if(!['redeem','status','round-status','reserve','settle','void','studio-sync'].includes(action))throw Error('Unsupported agency action');
   const path='/api/v4/agency-game/'+action,body=JSON.stringify(payload);
   if(typeof body!=='string')throw new AgencyWalletError(422,'AGENCY_INVALID_REQUEST');
