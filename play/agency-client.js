@@ -4,7 +4,7 @@ window.LegendAgencyReady=(async()=>{
  if(token){params.delete('xdplay_launch');params.delete('softtech_launch');history.replaceState(null,'',location.pathname+location.search+(params.size?'#'+params:''));}
  const mode=await fetch('/api/agency/mode',{cache:'no-store',signal:AbortSignal.timeout(15000)}).then(r=>{if(!r.ok)throw Error('Game mode unavailable');return r.json();});
  if(!mode.agency){if(token)throw Error('OPERATOR_PROVIDER_DISABLED');return null;}
- if(!mode.play_enabled||mode.environment!=='sandbox')throw Error('OPERATOR_SANDBOX_REQUIRED');
+ if(!mode.play_enabled||!['sandbox','production'].includes(mode.environment))throw Error('OPERATOR_SANDBOX_REQUIRED');
  window.LegendNavigation.enable();
  const key='legend-agency-pending',sessionKey='legend-agency-session';
  sessionStorage.removeItem('legend-agency-launch');

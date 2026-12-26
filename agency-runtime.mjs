@@ -48,7 +48,7 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
  if(!isAbsolute(env.LEGEND_AGENCY_DB_PATH||''))throw Error('Persistent LEGEND_AGENCY_DB_PATH required');
  if(!env.AGENCY_DEPLOYMENT_ID||!env.AGENCY_CORE_DEPLOYMENT_ID||!env.AGENCY_ENVIRONMENT)throw Error('Explicit native/Core deployment and environment required');
  const identity=requestedIdentity(env,GAME_ID);
- const requirePlay=()=>{if(identity.environment!=='sandbox')fail(423,'SANDBOX_ONLY_PRODUCTION_RELEASE_GATES_PENDING');};
+ const requirePlay=()=>{if(!['sandbox','production'].includes(identity.environment))fail(423,'PRODUCTION_RELEASE_GATES_PENDING');};
  const client=transport.createAgencyWallet({environment:identity.environment,audience:identity.core_deployment_id,origin:env.AGENCY_WALLET_ORIGIN,keyId:env.AGENCY_WALLET_KEY_ID,secret:env.AGENCY_WALLET_SECRET,allowLocal:env.AGENCY_WALLET_LOCAL_QA==='1'});
  const {db}=openBoundDatabase(env.LEGEND_AGENCY_DB_PATH,env,GAME_ID);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
@@ -159,7 +159,7 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
   if(!path.startsWith('/api/agency/'))return false;
   const send=(status,value,headers={})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(value));};
   try{
-   if(req.method==='GET'&&path==='/api/agency/mode'){send(200,{agency:true,environment:identity.environment,play_enabled:identity.environment==='sandbox'});return true;}
+   if(req.method==='GET'&&path==='/api/agency/mode'){send(200,{agency:true,environment:identity.environment,play_enabled:['sandbox','production'].includes(identity.environment)});return true;}
    requirePlay();if(!['GET','POST'].includes(req.method))fail(405,'METHOD_NOT_ALLOWED');let data;
    if(req.method==='POST'){
     if(req.headers['x-legend-client']!=='agency-ui'||req.headers['sec-fetch-site']==='cross-site')fail(403,'SAME_ORIGIN_CLIENT_REQUIRED');
