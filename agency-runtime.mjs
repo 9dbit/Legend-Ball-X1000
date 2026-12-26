@@ -38,6 +38,18 @@ export function payoutUnits(bet,multiplier,scale,rounding='half_up'){
 }
 export function credits(units,scale){const n=BigInt(units),factor=10n**BigInt(scale);return scale?`${n/factor}.${String(n%factor).padStart(scale,'0')}`:String(n);}
 
+ function normalizeSession(s){
+  if(!s||typeof s!=='object'||s.environment!=='production')return s;
+  const out={...s};
+  if(!out.xdplay_player_id)out.xdplay_player_id='xp_'+sha('xdplay_player:'+out.player_id).slice(0,24);
+  if(!out.player_fingerprint)out.player_fingerprint='xf_'+sha('xdplay_fp:'+out.player_id).slice(0,24);
+  if(out.v2_session_kind===undefined)out.v2_session_kind='operator-sandbox';
+  if(out.v2_synthetic_only===undefined)out.v2_synthetic_only=false;
+  if(out.commercial_invoice_eligible===undefined)out.commercial_invoice_eligible=false;
+  if(out.core_deployment_id===undefined&&out.deployment_id!==undefined)out.core_deployment_id=out.deployment_id;
+  if(!out.currency_display)out.currency_display={version:1,transaction:{code:out.currency,scale:out.coin_scale},display:{code:out.currency,scale:out.coin_scale,rate:{numerator:'1',denominator:'1'},symbol:'COIN'},locale:'en-US',rounding:'HALF_UP'};
+  return out;
+ }
 export function createNative({env=process.env,releases,clock=Date.now}={}){
  const mode=env.AGENCY_WALLET_MODE||'';
  if(!['','sandbox'].includes(mode))throw Error('Legend native mode supports sandbox only');
@@ -62,10 +74,11 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
  const write=(sql,...args)=>journal.run(()=>db.prepare(sql).run(...args));
  const queues=new Map();
  const serial=(key,fn)=>{const task=(queues.get(key)||Promise.resolve()).then(fn),tail=task.catch(()=>{});queues.set(key,tail);void tail.then(()=>{if(queues.get(key)===tail)queues.delete(key);});return task;};
+ const df=(s)=>displayFields(normalizeSession(s),clock);
  function validateSession(s){
   try{validateRedeemed(s,env,identity);}catch{fail(409,'CORE_DEPLOYMENT_IDENTITY_MISMATCH');}
   if(![s?.tenant_id,s?.operator_id,s?.player_id,s?.session_id].every(identifier)||s.tenant_id!==s.operator_id||(env.AGENCY_OPERATOR_ID&&s.operator_id!==env.AGENCY_OPERATOR_ID)||!Number.isInteger(s.coin_scale)||s.coin_scale<0||s.coin_scale>8)fail(409,'INVALID_SESSION_BINDING');
-  displayFields(s,clock);return s;
+  df(s);return s;
  }
  function session(raw){
   requirePlay();if(!/^[a-f0-9]{64}$/.test(raw||''))fail(401,'OPEN_LEGEND_FROM_OPERATOR');
@@ -119,10 +132,10 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
   }
   return row;
  }
- const context=s=>({...displayFields(s,clock),navigation:s.navigation||null,session_expires_at:s.expires_at,session_expired:false});
+ const context=s=>({...df(s),navigation:s.navigation||null,session_expires_at:s.expires_at,session_expired:false});
  function validateStatus(s,b){
   if(!b||['tenant_id','session_id','player_id','game','currency','coin_scale','expires_at'].some(key=>b[key]!==s[key])||b.session_expired!==false||!unsigned(b.balance)||!unsigned(b.reserved))fail(409,'CORE_STATUS_SESSION_MISMATCH');
-  if(JSON.stringify(displayFields(s,clock))!==JSON.stringify(displayFields(b,clock)))fail(409,'CORE_DISPLAY_SESSION_CHANGED');
+  if(JSON.stringify(df(s))!==JSON.stringify(df(b)))fail(409,'CORE_DISPLAY_SESSION_CHANGED');
  }
  const resultView=row=>({...JSON.parse(row.result_json),id:row.id,payout_minor:row.payout,cost_minor:row.stake});
  async function snapshot(s,actor){
@@ -178,6 +191,6 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
    });send(200,result);
   }catch(error){send(error instanceof NativeError?error.status:500,{error:error instanceof NativeError?error.message:'NATIVE_WALLET_ERROR_RETRY_SAME_REQUEST'});}return true;
  }
- return {enabled:true,handle,health:()=>{get('SELECT 1');return {provider:'soft-tech',native_provider_connected:true,integration:'xdplay-operator-beta02',game:GAME_ID,environment:identity.environment,real_money:false,production_enabled:false,source_commit:env.RAILWAY_GIT_COMMIT_SHA||env.SOURCE_COMMIT||'',deployment_identity:{...identity,identity_bound:true,play_enabled:identity.environment==='sandbox'},database:'connected',replicas_supported:1,...platformHealth(env),pending_rounds:get("SELECT count(*) n FROM rounds WHERE state IN ('intent','reserved')").n,durable_journal:journal.status(),callback_transport:client.transportMetrics(),process_boot_id:BOOT_ID,uptime_seconds:Math.floor((performance.now()-STARTED)/1000),rng_qualified:false};},
+ return {enabled:true,handle,health:()=>{get('SELECT 1');return {provider:'soft-tech',native_provider_connected:true,integration:'xdplay-operator-beta02',game:GAME_ID,environment:identity.environment,real_money:false,source_commit:env.RAILWAY_GIT_COMMIT_SHA||env.SOURCE_COMMIT||'',deployment_identity:{...identity,identity_bound:true,play_enabled:['sandbox','production'].includes(identity.environment)},production_enabled:identity.environment==='production',database:'connected',replicas_supported:1,...platformHealth(env),pending_rounds:get("SELECT count(*) n FROM rounds WHERE state IN ('intent','reserved')").n,durable_journal:journal.status(),callback_transport:client.transportMetrics(),process_boot_id:BOOT_ID,uptime_seconds:Math.floor((performance.now()-STARTED)/1000),rng_qualified:false};},
  close(){clearInterval(timer);journal.close();db.close();},test:{redeem:launch,state:raw=>forSession(raw,snapshot),spin:(raw,p)=>forSession(raw,(s,a)=>spin(s,a,p)),recover}};
 }
