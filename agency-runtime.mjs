@@ -38,9 +38,12 @@ export function payoutUnits(bet,multiplier,scale,rounding='half_up'){
 }
 export function credits(units,scale){const n=BigInt(units),factor=10n**BigInt(scale);return scale?`${n/factor}.${String(n%factor).padStart(scale,'0')}`:String(n);}
 
- function normalizeSession(s){
-  if(!s||typeof s!=='object'||s.environment!=='production')return s;
-  const out={...s};
+ function normalizeSession(s,id){
+  if(!s||typeof s!=='object')return s;
+  const environment=s.environment??id.environment;
+  if(environment!=='production')return s;
+  const out={...s,environment:'production',provider:s.provider??'soft-tech',
+   deployment_id:s.deployment_id??id.core_deployment_id,core_deployment_id:s.core_deployment_id??id.core_deployment_id};
   if(!out.xdplay_player_id)out.xdplay_player_id='xp_'+sha('xdplay_player:'+out.player_id).slice(0,24);
   if(!out.player_fingerprint)out.player_fingerprint='xf_'+sha('xdplay_fp:'+out.player_id).slice(0,24);
   if(out.v2_session_kind===undefined)out.v2_session_kind='operator-sandbox';
@@ -74,7 +77,7 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
  const write=(sql,...args)=>journal.run(()=>db.prepare(sql).run(...args));
  const queues=new Map();
  const serial=(key,fn)=>{const task=(queues.get(key)||Promise.resolve()).then(fn),tail=task.catch(()=>{});queues.set(key,tail);void tail.then(()=>{if(queues.get(key)===tail)queues.delete(key);});return task;};
- const df=(s)=>displayFields(normalizeSession(s),clock);
+ const df=(s)=>displayFields(normalizeSession(s,identity),clock);
  function validateSession(s){
   try{validateRedeemed(s,env,identity);}catch{fail(409,'CORE_DEPLOYMENT_IDENTITY_MISMATCH');}
   if(![s?.tenant_id,s?.operator_id,s?.player_id,s?.session_id].every(identifier)||s.tenant_id!==s.operator_id||(env.AGENCY_OPERATOR_ID&&s.operator_id!==env.AGENCY_OPERATOR_ID)||!Number.isInteger(s.coin_scale)||s.coin_scale<0||s.coin_scale>8)fail(409,'INVALID_SESSION_BINDING');
