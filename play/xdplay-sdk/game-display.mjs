@@ -64,7 +64,7 @@ function createDisplay(session, {gameId, operatorId, sessionId, coreDeploymentId
       !identifier(session.player_fingerprint) || !/^xf_[A-Za-z0-9_-]+$/.test(session.player_fingerprint)) fail('PLAYER_BINDING_REQUIRED');
   let source;
   if (protectedOperator) {
-    if (!['sandbox', 'production'].includes(session.environment) || session.v2_session_kind !== 'operator-sandbox' ||
+    if (!['sandbox', 'preproduction', 'production'].includes(session.environment) || session.v2_session_kind !== 'operator-sandbox' ||
         session.v2_synthetic_only !== false || session.commercial_invoice_eligible !== false) fail('OPERATOR_SANDBOX_REQUIRED');
     const core = same(session.core_deployment_id, session.deployment_id, 'CORE_BINDING_MISMATCH');
     if (session.provider !== 'soft-tech' || !identifier(core) ||

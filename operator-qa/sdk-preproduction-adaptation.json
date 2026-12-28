@@ -1,0 +1,11 @@
+{
+  "schema": "legend-sdk-preproduction-adaptation-v1",
+  "base_commit": "b242cf1bf8c44843a30ca29ac0aeba6c909eedbf",
+  "historical_source_proof_sha256": "c17299bee0a5d1aa7f2d4f8479709cf7d06aa5fe475feefdf1f5705b154af2a9",
+  "base_game_display_sha256": "48704d998f54960969b7d984bb0d5b3ca79acbdd06aa255ffbf315d1eb8c94e6",
+  "change": "Accept authenticated preproduction operator display sessions while preserving their environment and existing binding checks. The original historical source-proof.json is retained unchanged.",
+  "adapted_sha256": {
+    "play/xdplay-sdk/game-display.mjs": "2e44c1edb0e0c97277aad1b7091808f6bed1f192d87fb641bce814e8fd0dfc26"
+  },
+  "hosted_qualification_evidence": false
+}

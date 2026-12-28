@@ -7,12 +7,12 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {startProtocolFixture,TOKEN} from './fixture.mjs';
-test('actual server health/source, private Studio, SDK MIME and cookie-bound native spin',{timeout:20000},async()=>{
- const f=await startProtocolFixture({nativeHttp:false});
+for(const environment of ['sandbox','preproduction'])test('actual '+environment+' server health/source, private Studio, SDK MIME and cookie-bound native spin',{timeout:20000},async()=>{
+ const f=await startProtocolFixture({environment,nativeHttp:false});
  const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('../',import.meta.url),env:{...process.env,...f.env,NODE_ENV:'production',PORT:'0',SKYGATE_RELEASE_DIR:join(f.directory,'releases')},stdio:['ignore','pipe','pipe']});let logs='';child.stderr.on('data',x=>logs+=x);
  try{
   const origin=await new Promise((ok,no)=>{const timer=setTimeout(()=>no(Error('Native server startup timeout')),10000);child.once('exit',code=>{clearTimeout(timer);no(Error('Native server exited '+code+': '+logs));});child.stdout.on('data',x=>{const m=String(x).match(/Legend Ball listening on (\d+)/);if(m){clearTimeout(timer);ok('http://127.0.0.1:'+m[1]);}});});
-  const health=await fetch(origin+'/health').then(r=>r.json());assert.equal(health.provider,'soft-tech');assert.equal(health.source_commit,'local-protocol-fixture');assert.equal(health.game,'legend-ball-x1000');assert.equal(health.deployment_identity.core_deployment_id,f.env.AGENCY_CORE_DEPLOYMENT_ID);assert.equal(health.production_enabled,false);assert.equal(health.native_volume.verified,false);
+  const health=await fetch(origin+'/health').then(r=>r.json());assert.equal(health.provider,'soft-tech');assert.equal(health.source_commit,'local-protocol-fixture');assert.equal(health.game,'legend-ball-x1000');assert.equal(health.environment,environment);assert.equal(health.deployment_identity.core_deployment_id,f.env.AGENCY_CORE_DEPLOYMENT_ID);assert.equal(health.production_enabled,false);assert.equal(health.native_volume.verified,false);
   const root=await fetch(origin+'/',{redirect:'manual'});assert.equal(root.status,308);assert.equal(root.headers.get('location'),'/play/');assert.equal((await fetch(origin+'/studio/')).status,503);assert.equal((await fetch(origin+'/play/')).status,200);
   const sdk=await fetch(origin+'/play/xdplay-sdk/game-display.mjs');assert.equal(sdk.status,200);assert.match(sdk.headers.get('content-type'),/javascript/);assert.equal((await fetch(origin+'/agency-runtime.mjs')).status,404);
   const launch=await fetch(origin+'/api/agency/launch',{method:'POST',headers:{'Content-Type':'application/json','X-Legend-Client':'agency-ui'},body:JSON.stringify({token:TOKEN})});assert.equal(launch.status,200);const data=await launch.json(),cookie=launch.headers.get('set-cookie');assert.match(cookie,/HttpOnly; SameSite=Strict; Max-Age=86400; Secure/);

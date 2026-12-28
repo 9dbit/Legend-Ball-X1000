@@ -41,8 +41,8 @@ export function credits(units,scale){const n=BigInt(units),factor=10n**BigInt(sc
  function normalizeSession(s,id){
   if(!s||typeof s!=='object')return s;
   const environment=s.environment??id.environment;
-  if(environment!=='production')return s;
-  const out={...s,environment:'production',provider:s.provider??'soft-tech',
+  if(!['preproduction','production'].includes(environment))return s;
+  const out={...s,environment,provider:s.provider??'soft-tech',
    deployment_id:s.deployment_id??id.core_deployment_id,core_deployment_id:s.core_deployment_id??id.core_deployment_id};
   if(!out.xdplay_player_id)out.xdplay_player_id='xp_'+sha('xdplay_player:'+out.player_id).slice(0,24);
   if(!out.player_fingerprint)out.player_fingerprint='xf_'+sha('xdplay_fp:'+out.player_id).slice(0,24);
@@ -63,7 +63,8 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
  if(!isAbsolute(env.LEGEND_AGENCY_DB_PATH||''))throw Error('Persistent LEGEND_AGENCY_DB_PATH required');
  if(!env.AGENCY_DEPLOYMENT_ID||!env.AGENCY_CORE_DEPLOYMENT_ID||!env.AGENCY_ENVIRONMENT)throw Error('Explicit native/Core deployment and environment required');
  const identity=requestedIdentity(env,GAME_ID);
- const requirePlay=()=>{if(!['sandbox','production'].includes(identity.environment))fail(423,'PRODUCTION_RELEASE_GATES_PENDING');};
+ const playEnabled=['sandbox','preproduction','production'].includes(identity.environment);
+ const requirePlay=()=>{if(!playEnabled)fail(423,'PRODUCTION_RELEASE_GATES_PENDING');};
  const client=transport.createAgencyWallet({environment:identity.environment,audience:identity.core_deployment_id,origin:env.AGENCY_WALLET_ORIGIN,keyId:env.AGENCY_WALLET_KEY_ID,secret:env.AGENCY_WALLET_SECRET,allowLocal:env.AGENCY_WALLET_LOCAL_QA==='1'});
  const {db}=openBoundDatabase(env.LEGEND_AGENCY_DB_PATH,env,GAME_ID);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
@@ -169,13 +170,13 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
   row=await advance(row.id,{freshIntent});const state=await snapshot(s,actor);return {...resultView(row),payout:credits(row.payout,s.coin_scale),cost:credits(row.stake,s.coin_scale),state};
  }
  let recovering=false;
- async function recover(){if(identity.environment!=='sandbox'||recovering)return;recovering=true;try{await Promise.allSettled(all("SELECT id,actor FROM rounds WHERE state IN ('intent','reserved') LIMIT 20").map(row=>serial('player:'+row.actor,()=>advance(row.id))));}finally{recovering=false;}}
+ async function recover(){if(!['sandbox','preproduction'].includes(identity.environment)||recovering)return;recovering=true;try{await Promise.allSettled(all("SELECT id,actor FROM rounds WHERE state IN ('intent','reserved') LIMIT 20").map(row=>serial('player:'+row.actor,()=>advance(row.id))));}finally{recovering=false;}}
  const timer=setInterval(()=>{void recover();},30000);timer.unref();
  async function handle(req,res,path){
   if(!path.startsWith('/api/agency/'))return false;
   const send=(status,value,headers={})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(value));};
   try{
-   if(req.method==='GET'&&path==='/api/agency/mode'){send(200,{agency:true,environment:identity.environment,play_enabled:['sandbox','production'].includes(identity.environment)});return true;}
+   if(req.method==='GET'&&path==='/api/agency/mode'){send(200,{agency:true,environment:identity.environment,play_enabled:playEnabled});return true;}
    requirePlay();if(!['GET','POST'].includes(req.method))fail(405,'METHOD_NOT_ALLOWED');let data;
    if(req.method==='POST'){
     if(req.headers['x-legend-client']!=='agency-ui'||req.headers['sec-fetch-site']==='cross-site')fail(403,'SAME_ORIGIN_CLIENT_REQUIRED');
@@ -194,6 +195,6 @@ export function createNative({env=process.env,releases,clock=Date.now}={}){
    });send(200,result);
   }catch(error){send(error instanceof NativeError?error.status:500,{error:error instanceof NativeError?error.message:'NATIVE_WALLET_ERROR_RETRY_SAME_REQUEST'});}return true;
  }
- return {enabled:true,handle,health:()=>{get('SELECT 1');return {provider:'soft-tech',native_provider_connected:true,integration:'xdplay-operator-beta02',game:GAME_ID,environment:identity.environment,real_money:false,source_commit:env.RAILWAY_GIT_COMMIT_SHA||env.SOURCE_COMMIT||'',deployment_identity:{...identity,identity_bound:true,play_enabled:['sandbox','production'].includes(identity.environment)},production_enabled:identity.environment==='production',database:'connected',replicas_supported:1,...platformHealth(env),pending_rounds:get("SELECT count(*) n FROM rounds WHERE state IN ('intent','reserved')").n,durable_journal:journal.status(),callback_transport:client.transportMetrics(),process_boot_id:BOOT_ID,uptime_seconds:Math.floor((performance.now()-STARTED)/1000),rng_qualified:false};},
+ return {enabled:true,handle,health:()=>{get('SELECT 1');return {provider:'soft-tech',native_provider_connected:true,integration:'xdplay-operator-beta02',game:GAME_ID,environment:identity.environment,real_money:false,source_commit:env.RAILWAY_GIT_COMMIT_SHA||env.SOURCE_COMMIT||'',deployment_identity:{...identity,identity_bound:true,play_enabled:playEnabled},production_enabled:identity.environment==='production',database:'connected',replicas_supported:1,...platformHealth(env),pending_rounds:get("SELECT count(*) n FROM rounds WHERE state IN ('intent','reserved')").n,durable_journal:journal.status(),callback_transport:client.transportMetrics(),process_boot_id:BOOT_ID,uptime_seconds:Math.floor((performance.now()-STARTED)/1000),rng_qualified:false};},
  close(){clearInterval(timer);journal.close();db.close();},test:{redeem:launch,state:raw=>forSession(raw,snapshot),spin:(raw,p)=>forSession(raw,(s,a)=>spin(s,a,p)),recover}};
 }
