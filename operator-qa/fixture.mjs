@@ -13,7 +13,7 @@ export function operatorSession(now=Date.now()){
 }
 async function listen(server){await new Promise((ok,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',ok);});return 'http://127.0.0.1:'+server.address().port;}
 async function close(server){server.closeAllConnections();await new Promise(ok=>server.close(ok));}
-export async function startProtocolFixture({clock=Date.now,session=operatorSession(clock()),nativeHttp=true}={}){
+export async function startProtocolFixture({clock=Date.now,environment='sandbox',session={...operatorSession(clock()),environment},nativeHttp=true}={}){
  const directory=await mkdtemp(join(tmpdir(),'legend-operator-qa-')),secret=randomBytes(32).toString('hex');
  const wallet=new DatabaseSync(join(directory,'protocol-wallet.sqlite'));
  wallet.exec(`CREATE TABLE account(balance TEXT NOT NULL); INSERT INTO account VALUES('10000000');
@@ -25,8 +25,8 @@ export async function startProtocolFixture({clock=Date.now,session=operatorSessi
   const send=(status,payload)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(payload));};
   try{
    let body='';for await(const part of req)body+=part;
-   const h=req.headers,hash=createHash('sha256').update(body).digest('hex'),expected=createHmac('sha256',secret).update(['agency.v2','sandbox','core-protocol-fixture',req.method,req.url,h['x-agency-timestamp'],h['x-agency-nonce'],hash].join('\n')).digest('hex');
-   if(h['x-agency-key']!=='engine-fixture'||h['x-agency-version']!=='2'||h['x-agency-environment']!=='sandbox'||h['x-agency-audience']!=='core-protocol-fixture'||!/^[a-f0-9]{64}$/.test(h['x-agency-signature']||'')||!timingSafeEqual(Buffer.from(expected),Buffer.from(h['x-agency-signature']))||nonces.has(h['x-agency-nonce'])||Math.abs(Date.now()/1000-Number(h['x-agency-timestamp']))>60)return send(401,{error:'BAD_AGENCY_SIGNATURE'});
+   const h=req.headers,hash=createHash('sha256').update(body).digest('hex'),expected=createHmac('sha256',secret).update(['agency.v2',environment,'core-protocol-fixture',req.method,req.url,h['x-agency-timestamp'],h['x-agency-nonce'],hash].join('\n')).digest('hex');
+   if(h['x-agency-key']!=='engine-fixture'||h['x-agency-version']!=='2'||h['x-agency-environment']!==environment||h['x-agency-audience']!=='core-protocol-fixture'||!/^[a-f0-9]{64}$/.test(h['x-agency-signature']||'')||!timingSafeEqual(Buffer.from(expected),Buffer.from(h['x-agency-signature']))||nonces.has(h['x-agency-nonce'])||Math.abs(Date.now()/1000-Number(h['x-agency-timestamp']))>60)return send(401,{error:'BAD_AGENCY_SIGNATURE'});
    nonces.add(h['x-agency-nonce']);const action=req.url.split('/').at(-1),payload=JSON.parse(body);calls.push({action,payload,nonce:h['x-agency-nonce']});
    if(action==='redeem'){const found=tokens.get(payload.token);return found?send(200,{...found,...controls.redeemPatch}):send(401,{error:'INVALID_TOKEN'});}
    if(action==='status'){
@@ -55,7 +55,7 @@ export async function startProtocolFixture({clock=Date.now,session=operatorSessi
   }catch(error){send(500,{error:'FIXTURE_ERROR',message:error.message});}
  });
  const coreOrigin=await listen(fixtureServer);
- const env={AGENCY_WALLET_MODE:'sandbox',AGENCY_WALLET_ORIGIN:coreOrigin,AGENCY_WALLET_KEY_ID:'engine-fixture',AGENCY_WALLET_SECRET:secret,AGENCY_ENVIRONMENT:'sandbox',AGENCY_DEPLOYMENT_ID:'legend-protocol-fixture',AGENCY_CORE_DEPLOYMENT_ID:'core-protocol-fixture',AGENCY_WALLET_LOCAL_QA:'1',LEGEND_AGENCY_DB_PATH:join(directory,'native.sqlite'),SOURCE_COMMIT:'local-protocol-fixture'};
+ const env={AGENCY_WALLET_MODE:'sandbox',AGENCY_WALLET_ORIGIN:coreOrigin,AGENCY_WALLET_KEY_ID:'engine-fixture',AGENCY_WALLET_SECRET:secret,AGENCY_ENVIRONMENT:environment,AGENCY_DEPLOYMENT_ID:'legend-protocol-fixture',AGENCY_CORE_DEPLOYMENT_ID:'core-protocol-fixture',AGENCY_WALLET_LOCAL_QA:'1',LEGEND_AGENCY_DB_PATH:join(directory,'native.sqlite'),SOURCE_COMMIT:'local-protocol-fixture'};
  async function restart(){if(nativeServer){await close(nativeServer);native.close();}native=createNative({env,releases:{live:async()=>null},clock});nativeServer=createServer(async(req,res)=>{if(!await native.handle(req,res,new URL(req.url,'http://localhost').pathname)){res.writeHead(404);res.end();}});nativeOrigin=await listen(nativeServer);}
  if(nativeHttp)await restart();
  return {directory,env,controls,calls,tokens,session,wallet,coreOrigin,get origin(){return nativeOrigin;},get native(){return native;},restart,

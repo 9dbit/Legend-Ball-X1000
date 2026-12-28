@@ -53,16 +53,19 @@ test('same-origin, session boundaries, authentication and missing reset API are 
  const f=await fixture(t),auth=await cookie(f),p=spin();assert.equal((await f.request('spin',p)).status,401);assert.equal((await f.request('spin',p,auth,{headers:{Origin:'https://attacker.example'}})).status,403);assert.equal((await f.request('spin',p,auth,{headers:{'X-Legend-Client':''}})).status,403);assert.equal((await f.request('spin',p,auth)).status,200);
  const token=TOKEN+'2';f.tokens.set(token,{...f.session,session_id:'ss_other'});const launched=await f.request('launch',{token});assert.equal(launched.status,200);assert.equal((await f.request('spin',p,launched.cookie)).status,409);assert.equal((await f.request('reset',{},auth)).status,404);assert.equal((await f.request('state',undefined,launched.cookie)).data.history.length,0);
 });
-test('deployment identity is immutable and production cannot launch',async t=>{
+test('deployment identity is immutable and production cannot use a sandbox Core',async t=>{
  const f=await fixture(t);assert.throws(()=>createNative({env:{...f.env,AGENCY_CORE_DEPLOYMENT_ID:'other-core'},releases:{live:async()=>null}}),/IDENTITY_MISMATCH/);
- const production=createNative({env:{...f.env,AGENCY_ENVIRONMENT:'production',LEGEND_AGENCY_DB_PATH:f.env.LEGEND_AGENCY_DB_PATH+'.production'},releases:{live:async()=>null}});try{await assert.rejects(production.test.redeem(TOKEN),e=>e.status===423);assert.equal(production.health().production_enabled,false);}finally{production.close();}assert.equal(f.calls.length,0);assert.equal(createNative({env:{}}).enabled,false);assert.throws(()=>createNative({env:{...f.env,AGENCY_CORE_DEPLOYMENT_ID:''}}),/Explicit/);
+ const production=createNative({env:{...f.env,AGENCY_ENVIRONMENT:'production',LEGEND_AGENCY_DB_PATH:f.env.LEGEND_AGENCY_DB_PATH+'.production'},releases:{live:async()=>null}});try{await assert.rejects(production.test.redeem(TOKEN),e=>e.status===401);assert.equal(production.health().production_enabled,true);}finally{production.close();}assert.equal(f.calls.length,0);assert.equal(createNative({env:{}}).enabled,false);assert.throws(()=>createNative({env:{...f.env,AGENCY_CORE_DEPLOYMENT_ID:''}}),/Explicit/);
 });
 test('per-tab header blocks a replaced cookie before any wallet callback',async t=>{
  const f=await fixture(t),first=await cookie(f),token=TOKEN+'_operator2';f.tokens.set(token,{...f.session,tenant_id:'op_other',operator_id:'op_other',player_id:'pl_other',session_id:'ss_other',xdplay_player_id:'xp_other',player_fingerprint:'xf_other'});const launch=await f.request('launch',{token});assert.equal(launch.status,200);const before=f.calls.length;
  for(const [path,p] of [['context',undefined],['state',undefined],['spin',spin()]]){assert.equal((await f.request(path,p,first,{headers:{'X-XDPLAY-Session':''}})).status,409);assert.equal((await f.request(path,p,launch.cookie,{headers:{'X-XDPLAY-Session':'ss_fixture'}})).status,409);}assert.equal(f.calls.length,before);assert.equal(rows(f,'SELECT count(*) n FROM rounds')[0].n,0);
 });
-test('inherited engine/config bytes and frozen SDK match source pins',async()=>{
+test('inherited engine/config bytes and explicitly recorded SDK adaptation match source pins',async()=>{
  const proof=JSON.parse(await readFile(new URL('./source-proof.json',import.meta.url),'utf8'));
- for(const [file,expected] of Object.entries({...proof.unchanged_math_sha256,...Object.fromEntries(Object.entries(proof.operator_sdk.sha256).map(([file,hash])=>['play/xdplay-sdk/'+file,hash]))}))assert.equal(createHash('sha256').update(await readFile(new URL('../'+file,import.meta.url))).digest('hex'),expected,file);
+ const adaptation=JSON.parse(await readFile(new URL('./sdk-preproduction-adaptation.json',import.meta.url),'utf8'));
+ assert.equal(createHash('sha256').update(await readFile(new URL('./source-proof.json',import.meta.url))).digest('hex'),adaptation.historical_source_proof_sha256);
+ assert.equal(adaptation.base_commit,'b242cf1bf8c44843a30ca29ac0aeba6c909eedbf');
+ for(const [file,expected] of Object.entries({...proof.unchanged_math_sha256,'play/xdplay-sdk/currency-display.mjs':proof.operator_sdk.sha256['currency-display.mjs'],...adaptation.adapted_sha256}))assert.equal(createHash('sha256').update(await readFile(new URL('../'+file,import.meta.url))).digest('hex'),expected,file);
  assert.equal(proof.local_protocol_fixture_is_hosted_proof,false);
 });
